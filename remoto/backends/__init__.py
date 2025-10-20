@@ -145,51 +145,57 @@ class LegacyModuleExecute(object):
     """
 
     def __init__(self, gateway, module, logger=None):
-        self.channel = gateway.remote_exec(module)
+        """TODO: Implement this function"""
+        self.gateway = gateway
         self.module = module
-        self.logger = logger
+        self.logger = logger or logging.getLogger(__name__)
 
     def __getattr__(self, name):
+        """TODO: Implement this function"""
         if not hasattr(self.module, name):
             msg = "module %s does not have attribute %s" % (str(self.module), name)
             raise AttributeError(msg)
+        
         docstring = self._get_func_doc(getattr(self.module, name))
-
+        
         def wrapper(*args):
-            arguments = self._convert_args(args)
-            if docstring:
-                self.logger.debug(docstring)
-            self.channel.send("%s(%s)" % (name, arguments))
-            try:
-                return self.channel.receive()
-            except Exception as error:
-                # Error will come as a string of a traceback, remove everything
-                # up to the actual exception since we do get garbage otherwise
-                # that points to non-existent lines in the compiled code
-                exc_line = str(error)
-                for tb_line in reversed(str(error).split('\n')):
-                    if tb_line:
-                        exc_line = tb_line
-                        break
-                raise RuntimeError(exc_line)
+            converted_args = self._convert_args(args)
+            module_source = inspect.getsource(self.module)
+            
+            # Create the remote execution code
+            remote_code = """
+%s
 
+result = %s%s
+channel.send(result)
+""" % (module_source, name, converted_args)
+            
+            channel = self.gateway.remote_exec(remote_code)
+            return channel.receive()
+        
+        wrapper.__doc__ = docstring
         return wrapper
 
     def _get_func_doc(self, func):
+        """TODO: Implement this function"""
         try:
-            return getattr(func, 'func_doc').strip()
+            return func.__doc__
         except AttributeError:
-            return ''
+            return None
 
     def _convert_args(self, args):
-        if args:
-            if len(args) > 1:
-                arguments = str(args).rstrip(')').lstrip('(')
+        """TODO: Implement this function"""
+        if not args:
+            return "()"
+        
+        converted = []
+        for arg in args:
+            if isinstance(arg, str):
+                converted.append(repr(arg))
             else:
-                arguments = str(args).rstrip(',)').lstrip('(')
-        else:
-            arguments = ''
-        return arguments
+                converted.append(str(arg))
+        
+        return "(" + ", ".join(converted) + ")"
 
 
 dump_template = """
