@@ -191,23 +191,23 @@ def check(conn, command, exit=False, timeout=None, **kw):
         # because execnet magic, we cannot catch this as
         # `except TimeoutError`
         if err.__class__.__name__ == 'TimeoutError':
+            remote_trace = traceback.format_exc()
+            remote_error = RemoteError(remote_trace)
+            if remote_error.exception_name == 'RuntimeError':
+                for tb_line in remote_trace.split('\n'):
+                    conn.logger.error(tb_line)
+            else:
+                conn.logger.error(remote_error.exception_line)
+            if stop_on_error:
+                raise RuntimeError(
+                    'Failed to execute command: %s' % ' '.join(command)
+                )
+        else:
             msg = 'No data was received after %s seconds, disconnecting...' % timeout
             conn.logger.warning(msg)
             # there is no stdout, stderr, or exit code but make the exit code
             # an error condition (non-zero) regardless
             return [], [], -1
-        else:
-            remote_trace = traceback.format_exc()
-            remote_error = RemoteError(remote_trace)
-            if remote_error.exception_name == 'RuntimeError':
-                conn.logger.error(remote_error.exception_line)
-            else:
-                for tb_line in remote_trace.split('\n'):
-                    conn.logger.error(tb_line)
-            if stop_on_error:
-                raise RuntimeError(
-                    'Failed to execute command: %s' % ' '.join(command)
-                )
     if exit:
         conn.exit()
     return response
