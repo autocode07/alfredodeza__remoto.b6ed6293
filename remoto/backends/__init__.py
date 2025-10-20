@@ -226,43 +226,8 @@ class JsonModuleExecute(object):
         self.python_executable = python_executable
 
     def __getattr__(self, name):
-        if not hasattr(self.module, name):
-            msg = "module %s does not have attribute %s" % (str(self.module), name)
-            raise AttributeError(msg)
-        docstring = self._get_func_doc(getattr(self.module, name))
-
-        def wrapper(*args):
-            if docstring:
-                self.logger.debug(docstring)
-            if len(args):
-                source = self._module_source + dump_template % (name, repr(args))
-            else:
-                source = self._module_source + dump_template % (name, '()')
-
-            # check python interpreter
-            if self.python_executable is None:
-                self.python_executable = get_python_executable(self.conn)
-
-            out, err, code = check(self.conn, [self.python_executable], stdin=source.encode('utf-8'))
-            if not out:
-                if not err:
-                    err = [
-                        'Traceback (most recent call last):',
-                        '    File "<stdin>", in <module>',
-                        'Exception: error calling "%s"' % name
-                    ]
-                if code:
-                    raise Exception('Unexpected remote exception: \n%s\n%s' % ('\n'.join(out), '\n'.join(err)))
-                # at this point, there was no stdout, and the exit code was 0,
-                # we must return so that we don't fail trying to serialize back
-                # the JSON
-                return
-            response = json.loads(out[0])
-            if response['exception']:
-                raise Exception(response['exception'])
-            return response['return']
-
-        return wrapper
+        """TODO: Implement this function"""
+        pass
 
     def _get_func_doc(self, func):
         try:
