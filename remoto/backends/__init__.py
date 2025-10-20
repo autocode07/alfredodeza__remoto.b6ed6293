@@ -15,6 +15,15 @@ class BaseConnection(object):
     executable = ''
     remote_import_system = 'legacy'
 
+    def __enter__(self):
+        return self
+
+    def execute(self, function, **kw):
+        return self.gateway.remote_exec(function, **kw)
+
+    def exit(self):
+        self.group.terminate(timeout=1.0)
+
     def __init__(self, hostname, logger=None, sudo=False, threads=1, eager=True,
                  detect_sudo=False, use_ssh=False, interpreter=None, ssh_options=None):
         self.sudo = sudo
@@ -40,6 +49,29 @@ class BaseConnection(object):
                 )
                 raise
 
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.group.terminate(timeout=1.0)
+        return False
+
+    def import_module(self, module, python_executable=None):
+        """
+        Allows remote execution of a local module. Depending on the
+        ``remote_import_system`` attribute it may use execnet's implementation
+        or remoto's own based on JSON.
+
+        .. note:: It is not possible to use execnet's remote execution model on
+                  connections that aren't SSH or Local.
+        """
+        if self.remote_import_system is not None:
+            if self.remote_import_system == 'json':
+                self.remote_module = JsonModuleExecute(self, module, self.logger,
+                                                       python_executable=python_executable)
+            else:
+                self.remote_module = LegacyModuleExecute(self.gateway, module, self.logger)
+        else:
+            self.remote_module = LegacyModuleExecute(self.gateway, module, self.logger)
+        return self.remote_module
+
     def _make_gateway(self, hostname):
         self.group = execnet.Group()
         gateway = self.group.makegateway(
@@ -47,6 +79,24 @@ class BaseConnection(object):
         )
         gateway.reconfigure(py2str_as_py3str=False, py3str_as_py2str=False)
         return gateway
+
+    def _make_connection_string(self, hostname, _needs_ssh=None, use_sudo=None):
+        _needs_ssh = _needs_ssh or needs_ssh
+        interpreter = self.interpreter
+        if use_sudo is not None:
+            if use_sudo:
+                interpreter = 'sudo ' + interpreter
+        elif self.sudo:
+            interpreter = 'sudo ' + interpreter
+
+        if _needs_ssh(hostname) or self.use_ssh:
+            if self.ssh_options:
+                return 'ssh=%s %s//python=%s' % (
+                    self.ssh_options, hostname, interpreter
+                )
+            else:
+                return 'ssh=%s//python=%s' % (hostname, interpreter)
+        return 'popen//python=%s' % interpreter
 
     def _detect_sudo(self, _execnet=None):
         """
@@ -74,31 +124,6 @@ class BaseConnection(object):
         self.logger.debug('connection detected need for sudo')
         return True
 
-    def _make_connection_string(self, hostname, _needs_ssh=None, use_sudo=None):
-        _needs_ssh = _needs_ssh or needs_ssh
-        interpreter = self.interpreter
-        if use_sudo is not None:
-            if use_sudo:
-                interpreter = 'sudo ' + interpreter
-        elif self.sudo:
-            interpreter = 'sudo ' + interpreter
-
-        if _needs_ssh(hostname) or self.use_ssh:
-            if self.ssh_options:
-                return 'ssh=%s %s//python=%s' % (
-                    self.ssh_options, hostname, interpreter
-                )
-            else:
-                return 'ssh=%s//python=%s' % (hostname, interpreter)
-        return 'popen//python=%s' % interpreter
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        self.group.terminate(timeout=1.0)
-        return False
-
     def cmd(self, cmd):
         """
         In the base connection class, this method just returns the ``cmd``
@@ -107,31 +132,6 @@ class BaseConnection(object):
         :class:`KubernetesConnection` for an example
         """
         return cmd
-
-    def execute(self, function, **kw):
-        return self.gateway.remote_exec(function, **kw)
-
-    def exit(self):
-        self.group.terminate(timeout=1.0)
-
-    def import_module(self, module, python_executable=None):
-        """
-        Allows remote execution of a local module. Depending on the
-        ``remote_import_system`` attribute it may use execnet's implementation
-        or remoto's own based on JSON.
-
-        .. note:: It is not possible to use execnet's remote execution model on
-                  connections that aren't SSH or Local.
-        """
-        if self.remote_import_system is not None:
-            if self.remote_import_system == 'json':
-                self.remote_module = JsonModuleExecute(self, module, self.logger,
-                                                       python_executable=python_executable)
-            else:
-                self.remote_module = LegacyModuleExecute(self.gateway, module, self.logger)
-        else:
-            self.remote_module = LegacyModuleExecute(self.gateway, module, self.logger)
-        return self.remote_module
 
 
 class LegacyModuleExecute(object):
