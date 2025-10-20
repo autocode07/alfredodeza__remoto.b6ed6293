@@ -207,7 +207,7 @@ if __name__ == '__main__':
 """
 
 
-class JsonModuleExecute(object):
+class JsonModuleExecute():
     """
     This remote execution class allows to ship Python code over to the remote
     node, load it via ``stdin`` and call any function with arguments. The
