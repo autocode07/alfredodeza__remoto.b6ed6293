@@ -93,7 +93,8 @@ class BaseConnection(object):
         return 'popen//python=%s' % interpreter
 
     def __enter__(self):
-        return self
+        """TODO: Implement this function"""
+        pass
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.group.terminate(timeout=1.0)
