@@ -218,13 +218,6 @@ class JsonModuleExecute(object):
     as well and raised accordingly.
     """
 
-    def __init__(self, conn, module, logger=None, python_executable=None):
-        self.conn = conn
-        self.module = module
-        self._module_source = inspect.getsource(module)
-        self.logger = logger
-        self.python_executable = python_executable
-
     def __getattr__(self, name):
         if not hasattr(self.module, name):
             msg = "module %s does not have attribute %s" % (str(self.module), name)
