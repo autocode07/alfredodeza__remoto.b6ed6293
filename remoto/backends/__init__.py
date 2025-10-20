@@ -93,7 +93,8 @@ class BaseConnection(object):
         return 'popen//python=%s' % interpreter
 
     def __enter__(self):
-        return self
+        """TODO: Implement this function"""
+        pass
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.group.terminate(timeout=1.0)
@@ -134,7 +135,7 @@ class BaseConnection(object):
         return self.remote_module
 
 
-class LegacyModuleExecute(object):
+class LegacyModuleExecute():
     """
     This (now legacy) class, is the way ``execnet`` does its remote module
     execution: it sends it over a channel, and does a send/receive for
