@@ -99,15 +99,6 @@ class BaseConnection(object):
         self.group.terminate(timeout=1.0)
         return False
 
-    def cmd(self, cmd):
-        """
-        In the base connection class, this method just returns the ``cmd``
-        as-is. Other implementations will end up doing transformations to the
-        command by prefixing it with other flags needed. See
-        :class:`KubernetesConnection` for an example
-        """
-        return cmd
-
     def execute(self, function, **kw):
         return self.gateway.remote_exec(function, **kw)
 
