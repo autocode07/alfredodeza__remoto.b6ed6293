@@ -57,22 +57,41 @@ class BaseConnection(object):
         After getting the user info it closes the connection and returns
         a boolean
         """
-        exc = _execnet or execnet
-        gw = exc.makegateway(
-            self._make_connection_string(self.hostname, use_sudo=False)
-        )
-
-        channel = gw.remote_exec(
-            'import getpass; channel.send(getpass.getuser())'
-        )
-
-        result = channel.receive()
-        gw.exit()
-
-        if result == 'root':
+        _execnet = _execnet or execnet
+    
+        # Create a temporary group and gateway without sudo
+        temp_group = _execnet.Group()
+        try:
+            # Create connection string without sudo
+            connection_string = self._make_connection_string(self.hostname, use_sudo=False)
+            temp_gateway = temp_group.makegateway(connection_string)
+            temp_gateway.reconfigure(py2str_as_py3str=False, py3str_as_py2str=False)
+        
+            # Execute a command to check if we're running as root
+            channel = temp_gateway.remote_exec("""
+                import getpass
+                import os
+                channel.send({
+                    'user': getpass.getuser(),
+                    'uid': os.getuid() if hasattr(os, 'getuid') else None
+                })
+            """)
+        
+            result = channel.receive()
+        
+            # If we're already root (uid 0) or user is root, we don't need sudo
+            if result.get('uid') == 0 or result.get('user') == 'root':
+                return False
+        
+            # Otherwise, we likely need sudo for privileged operations
+            return True
+        
+        except Exception:
+            # If we can't determine, default to not using sudo
             return False
-        self.logger.debug('connection detected need for sudo')
-        return True
+        finally:
+            # Always cleanup the temporary connection
+            temp_group.terminate(timeout=1.0)
 
     def _make_connection_string(self, hostname, _needs_ssh=None, use_sudo=None):
         _needs_ssh = _needs_ssh or needs_ssh
