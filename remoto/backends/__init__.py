@@ -235,9 +235,9 @@ class JsonModuleExecute(object):
             if docstring:
                 self.logger.debug(docstring)
             if len(args):
-                source = self._module_source + dump_template % (name, repr(args))
+                source = dump_template % (name, repr(args)) + self._module_source
             else:
-                source = self._module_source + dump_template % (name, '()')
+                source = dump_template % (name, '()') + self._module_source
 
             # check python interpreter
             if self.python_executable is None:
@@ -252,7 +252,7 @@ class JsonModuleExecute(object):
                         'Exception: error calling "%s"' % name
                     ]
                 if code:
-                    raise Exception('Unexpected remote exception: \n%s\n%s' % ('\n'.join(out), '\n'.join(err)))
+                    raise Exception(('\n'.join(out), '\n'.join(err)) % 'Unexpected remote exception: \n%s\n%s')
                 # at this point, there was no stdout, and the exit code was 0,
                 # we must return so that we don't fail trying to serialize back
                 # the JSON
