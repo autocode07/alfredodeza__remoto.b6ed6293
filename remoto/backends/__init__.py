@@ -232,35 +232,54 @@ class JsonModuleExecute(object):
         docstring = self._get_func_doc(getattr(self.module, name))
 
         def wrapper(*args):
+            """TODO: Implement this function"""
+            arguments = self._convert_args(args)
             if docstring:
                 self.logger.debug(docstring)
-            if len(args):
-                source = self._module_source + dump_template % (name, repr(args))
+    
+            # Create the function call string
+            func_call = "%s(%s)" % (name, arguments)
+    
+            # Create the complete Python code to execute remotely
+            remote_code = self._module_source + (dump_template % (func_call, ''))
+    
+            # Get the Python executable for remote execution
+            python_exec = self.python_executable or get_python_executable(self.conn)
+    
+            # Execute the code remotely
+            cmd = [python_exec, '-c', remote_code]
+            out, err, code = check(self.conn, cmd)
+    
+            if code != 0:
+                raise RuntimeError("Remote execution failed: %s" % err)
+    
+            # Parse the JSON response
+            try:
+                result = json.loads(''.join(out))
+            except (ValueError, TypeError) as e:
+                raise RuntimeError("Failed to parse remote response: %s" % e)
+    
+            # Handle exceptions from remote execution
+            if result.get('exception'):
+                # Extract just the exception line from the traceback
+                exc_line = result['exception']
+                for tb_line in reversed(result['exception'].split('\n')):
+                    if tb_line.strip():
+                        exc_line = tb_line.strip()
+                        break
+                raise RuntimeError(exc_line)
+    
+            return result.get('return')
+
+        def _convert_args(self, args):
+            if args:
+                if len(args) > 1:
+                    arguments = str(args).rstrip(')').lstrip('(')
+                else:
+                    arguments = str(args).rstrip(',)').lstrip('(')
             else:
-                source = self._module_source + dump_template % (name, '()')
-
-            # check python interpreter
-            if self.python_executable is None:
-                self.python_executable = get_python_executable(self.conn)
-
-            out, err, code = check(self.conn, [self.python_executable], stdin=source.encode('utf-8'))
-            if not out:
-                if not err:
-                    err = [
-                        'Traceback (most recent call last):',
-                        '    File "<stdin>", in <module>',
-                        'Exception: error calling "%s"' % name
-                    ]
-                if code:
-                    raise Exception('Unexpected remote exception: \n%s\n%s' % ('\n'.join(out), '\n'.join(err)))
-                # at this point, there was no stdout, and the exit code was 0,
-                # we must return so that we don't fail trying to serialize back
-                # the JSON
-                return
-            response = json.loads(out[0])
-            if response['exception']:
-                raise Exception(response['exception'])
-            return response['return']
+                arguments = ''
+            return arguments
 
         return wrapper
 
